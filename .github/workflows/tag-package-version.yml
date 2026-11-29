@@ -1,0 +1,48 @@
+name: Publish Unity package release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Tag and release the new package version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version | strings' package.json)
+          previous=$(git show "${BEFORE_SHA}:package.json" | jq -er '.version | strings')
+          if [[ "$version" == "$previous" ]]; then
+            exit 0
+          fi
+
+          number='(0|[1-9][0-9]*)'
+          identifier="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          if ! [[ $version =~ ^$number\.$number\.$number(-$identifier(\.$identifier)*)?$ ]]; then
+            echo "::error::Expected a package version such as 1.2.3 or 1.2.3-preview.1"
+            exit 1
+          fi
+
+          # A non-forced push also makes reruns safe and protects existing release tags.
+          git push origin "${GITHUB_SHA}:refs/tags/${version}"
+
+          if gh release view "$version" >/dev/null; then
+            exit 0
+          fi
+          flags=(--verify-tag --title "v$version" --generate-notes)
+          if [[ "$version" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$version" "${flags[@]}"
