@@ -42,6 +42,8 @@ namespace Fantasy.Network
                 return;
             }
             
+            session.RaiseMessageReceived(messageObject);
+
             try
             {
                 await Run(session, messageObject);
@@ -52,9 +54,17 @@ namespace Fantasy.Network
             }
             finally
             {
-                if (messageObject.AutoReturn)
+                try
                 {
-                    messageObject.Dispose();
+                    // Session.On 的监听者和处理器共用这一份消息，在处理器跑完之后通知。Session 已释放时监听表为 null。
+                    session.MessageListener?.Notify(messageObject);
+                }
+                finally
+                {
+                    if (messageObject.AutoReturn)
+                    {
+                        messageObject.Dispose();
+                    }
                 }
             }
         }

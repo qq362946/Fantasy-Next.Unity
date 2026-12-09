@@ -26,7 +26,9 @@ namespace Fantasy.Network.Message
             {
                 case OpCodeType.OuterPingResponse:
                 {
+                    var pingId = packStream.RpcId;
                     packStream.Return();
+                    _session.OnPingResponse(pingId);
                     return;
                 }
                 case OpCodeType.OuterHandshakeResponse:
@@ -59,6 +61,8 @@ namespace Fantasy.Network.Message
                         {
                             return;
                         }
+
+                        _session.RaiseMessageReceived(aResponse);
 
                         if (!_callback.Remove(packStream.RpcId, out var callback))
                         {
