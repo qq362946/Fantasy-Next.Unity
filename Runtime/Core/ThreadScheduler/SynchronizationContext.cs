@@ -15,11 +15,6 @@ namespace Fantasy
         /// <summary>等待执行的回调数量（Inspector 显示用）。</summary>
         public int Count => _queue.Count;
 
-        public SynchronizationContext()
-        {
-            SetSynchronizationContext(this);
-        }
-
         public void Update()
         {
             // 只执行本帧开始时已经在队列里的回调：回调里再 Post 的留到下一帧，避免一直清不空卡住这一帧。

@@ -9,7 +9,6 @@ namespace Fantasy
     public static class Client
     {
         private static FantasyRuntime _runtime;
-        private static System.Threading.SynchronizationContext _previousContext;
         private static int _mainThreadId;
     
         public static bool IsClosing { get; private set; }
@@ -31,8 +30,6 @@ namespace Fantasy
             }
             
             _mainThreadId = Environment.CurrentManagedThreadId;
-            // 创建上下文（构造时会替换当前线程的上下文，关闭时还原）
-            _previousContext = System.Threading.SynchronizationContext.Current;
             Context = new SynchronizationContext();
             TimerScheduler = new TimerScheduler();
             // 设置消息大小
@@ -70,13 +67,7 @@ namespace Fantasy
 
             Session.CloseAll();
 
-            if (System.Threading.SynchronizationContext.Current == Context)
-            {
-                System.Threading.SynchronizationContext.SetSynchronizationContext(_previousContext);
-            }
-
             Context = null;
-            _previousContext = null;
             TimerScheduler = null;
 
             // OnDestroy 也会调用 Close，上面已经把 Context 置空，不会重入。
