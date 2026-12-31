@@ -4,9 +4,16 @@ on:
   push:
     branches: [main]
     paths: [package.json]
+    tags: ['[0-9]*.[0-9]*.[0-9]*']
+  workflow_dispatch:
 
 jobs:
   tag:
+    if: >-
+      github.event.deleted != true &&
+      (github.ref == 'refs/heads/main' ||
+       (github.event_name == 'push' && github.ref_type == 'tag'))
+    concurrency: publish-unity-${{ github.sha }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -23,9 +30,20 @@ jobs:
         run: |
           set -euo pipefail
           version=$(jq -er '.version | strings' package.json)
-          previous=$(git show "${BEFORE_SHA}:package.json" | jq -er '.version | strings')
-          if [[ "$version" == "$previous" ]]; then
-            exit 0
+          target=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            # Recover the package commit even if the workflow changed afterwards.
+            target=$(git log -1 --first-parent --format=%H -- package.json)
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" != "$version" || "$target" != "$(git rev-parse refs/remotes/origin/main)" ]]; then
+              echo "::error::The tag must match package.json and point to the tip of main."
+              exit 1
+            fi
+          else
+            previous=$(git show "${BEFORE_SHA}:package.json" | jq -er '.version | strings')
+            if [[ "$version" == "$previous" ]]; then
+              exit 0
+            fi
           fi
 
           number='(0|[1-9][0-9]*)'
@@ -35,8 +53,17 @@ jobs:
             exit 1
           fi
 
-          # A non-forced push also makes reruns safe and protects existing release tags.
-          git push origin "${GITHUB_SHA}:refs/tags/${version}"
+          # Compare commits, not tag objects, so annotated tags work too.
+          tag="refs/tags/$version"
+          if git show-ref --verify --quiet "$tag"; then
+            tagged=$(git rev-parse "$tag^{commit}")
+            if [[ "$tagged" != "$target" ]]; then
+              echo "::error::Tag $version points to $tagged, expected $target. Refusing to move it."
+              exit 1
+            fi
+          else
+            git push origin "$target:$tag"
+          fi
 
           if gh release view "$version" >/dev/null; then
             exit 0
